@@ -2367,7 +2367,7 @@
       <a href="#testimonials">Reviews & Recommendations</a>
       <a href="#stack">Tech Stack</a>
       <a href="#contact">Contact</a>
-      <a href="./resume.pdf" download="Ajit_Prasad_Resume.pdf" class="btn" style="margin-top:8px">Download Resume</a>
+      <a href="./resume.pdf" target="_blank" rel="noopener noreferrer" class="btn" style="margin-top:8px">Download Resume</a>
     </div>
   </header>
 
@@ -2389,7 +2389,7 @@
           meaningful products that solve real-world problems.</p>
         <div class="cta">
           <a class="btn pri" href="#work" data-b="box">See the work</a>
-          <a class="btn" data-link="resume" href="./resume.pdf" download="Ajit_Prasad_Resume.pdf" data-b="box">Download
+          <a class="btn" data-link="resume" href="./resume.pdf" target="_blank" rel="noopener noreferrer" data-b="box">Download
             Resume</a>
         </div>
       </div>
@@ -3714,7 +3714,7 @@
           <a class="btn pri" data-link="linkedin" href="#" data-b="box">Connect on LinkedIn</a>
           <a class="btn" data-link="youtube" href="#" data-b="box">Watch on YouTube</a>
           <a class="btn" data-link="email" href="#" data-b="box">Email me</a>
-          <a class="btn" data-link="resume" href="./resume.pdf" download="Ajit_Prasad_Resume.pdf" data-b="box">Download
+          <a class="btn" data-link="resume" href="./resume.pdf" target="_blank" rel="noopener noreferrer" data-b="box">Download
             Resume</a>
         </div>
         <p class="foot" data-b="text">This page was assembled live by 18 cursors. Press <kbd>R</kbd> to watch it again,
@@ -3842,7 +3842,9 @@
       if (!v) { if (a.closest('.contact')) a.remove(); continue; }
       a.href = k === 'email' ? 'mailto:' + v : v;
       if (k === 'resume') {
-        a.setAttribute('download', 'Ajit_Prasad_Resume.pdf');
+        a.removeAttribute('download');
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
       } else if (k !== 'email') {
         a.target = '_blank';
         a.rel = 'noopener';
@@ -3922,7 +3924,9 @@
           }
           tx = this.wt.x; ty = this.wt.y;
         }
-        const k = idleMode === 'wander' ? 1.5 : 5, max = idleMode === 'wander' ? 520 : idleMode === 'ring' ? 900 : 2200;
+        const dist = Math.hypot(tx - this.x, ty - this.y);
+        const k = idleMode === 'wander' ? 1.5 : 5;
+        const max = idleMode === 'wander' ? 520 : idleMode === 'ring' ? (skipped && dist > 160 ? Math.max(900, dist * 3.5) : 900) : 2200;
         let dvx = (tx - this.x) * k, dvy = (ty - this.y) * k; const m = Math.hypot(dvx, dvy); if (m > max) { dvx *= max / m; dvy *= max / m; }
         const s = Math.min(1, dt * .006); this.vx += (dvx - this.vx) * s; this.vy += (dvy - this.vy) * s;
         this.x += this.vx * dt / 1000; this.y += this.vy * dt / 1000;
@@ -3939,9 +3943,9 @@
         waiters.splice(bi, 1)[0].res(job);
       } else queue.push(job);
     }
-    const dispatch = (fn, at, prefer) => new Promise(res => enqueue(async a => { try { await fn(a); } catch (e) { console.error(e); } res(); }, at, prefer));
+    const dispatch = (fn, at, prefer) => skipped ? Promise.resolve() : new Promise(res => enqueue(async a => { try { if (!skipped) await fn(a); } catch (e) { console.error(e); } res(); }, at, prefer));
     async function live(a) {
-      for (; ;) { const job = queue.shift() || await new Promise(res => waiters.push({ a, res })); a.idle = false; await job(a); a.mode('arrow'); a.idle = true; }
+      for (; ;) { const job = queue.shift() || await new Promise(res => waiters.push({ a, res })); if (agentsStopped) break; a.idle = false; await job(a); if (agentsStopped) break; a.mode('arrow'); a.idle = true; }
     }
 
     /* ---------- blocks and layers ---------- */
@@ -3976,13 +3980,15 @@
       w.innerHTML = '<u></u><u></u><u></u><u></u><em></em>'; w.style.cssText = `left:${r.x}px;top:${r.y}px;width:0;height:0`; stage.appendChild(w); return w;
     }
     async function wireJob(a, it) {
+      if (skipped) return;
       const r = rectOf(it.el);
-      await a.moveTo(r.x, r.y); a.mode('cross');
+      await a.moveTo(r.x, r.y); if (skipped) return; a.mode('cross');
       const w = it.wire = mkWire(r), dim = w.lastChild, sx = a.x, sy = a.y;
       await tween(clamp(150 + Math.hypot(r.w, r.h) * .3, 190, 560), k => {
         const e = ease(k); a.x = sx + r.w * e; a.y = sy + r.h * e;
         w.style.width = r.w * e + 'px'; w.style.height = r.h * e + 'px'; dim.textContent = Math.round(r.w * e) + ' × ' + Math.round(r.h * e);
       });
+      if (skipped) { if (w.parentNode) w.remove(); it.wire = null; return; }
       sfx.tick(); a.mode('arrow');
     }
     function splitChars(el) {
@@ -4003,29 +4009,32 @@
     }
     async function resolveJob(a, it) {
       if (it.parent) await it.parent.done;
+      if (skipped) return;
       const el = it.el, kind = el.dataset.b, r = rectOf(el);
       if (kind === 'text') {
-        await a.moveTo(r.x + 3, r.y + Math.min(r.h / 2, 14)); a.mode('ibeam'); it.wire && it.wire.classList.add('edit');
+        await a.moveTo(r.x + 3, r.y + Math.min(r.h / 2, 14)); if (skipped) return; a.mode('ibeam'); it.wire && it.wire.classList.add('edit');
         await typeIn(el, a);
       } else if (kind === 'mega') {
-        await a.moveTo(r.x + r.w * rnd(.2, .8), r.y + r.h * .5); a.click(); el.classList.add('on'); sfx.whoosh();
+        await a.moveTo(r.x + r.w * rnd(.2, .8), r.y + r.h * .5); if (skipped) return; a.click(); el.classList.add('on'); sfx.whoosh();
         const t = $('text', el); it.wire && it.wire.classList.add('edit');
         tween(1500, k => t.style.strokeDashoffset = 2400 * (1 - ease(k)));
         await wait(260);
       } else {
-        await a.moveTo(r.x + r.w * rnd(.25, .75), r.y + r.h * rnd(.3, .7)); a.click(); el.classList.add('on'); await wait(110);
+        await a.moveTo(r.x + r.w * rnd(.25, .75), r.y + r.h * rnd(.3, .7)); if (skipped) return; a.click(); el.classList.add('on'); await wait(110);
       }
+      if (skipped) return;
       if (it.wire) { const w = it.wire; w.classList.add('out'); setTimeout(() => w.remove(), 200); it.wire = null; }
       done++; hudCount(); sfx.pop(done / total); it.finish();
     }
     function buildBlock(b) {
       if (b.promise) return b.promise;
+      if (skipped) return Promise.resolve();
       return b.promise = (async () => {
         const at = it => { const r = rectOf(it.el); return { x: r.x, y: r.y }; };
-        const p1 = []; for (const it of b.items) { p1.push(dispatch(a => wireJob(a, it), at(it))); await wait(42); }
-        await Promise.all(p1); await wait(240);
-        const p2 = []; for (const it of b.items) { p2.push(dispatch(a => resolveJob(a, it), at(it))); await wait(64); }
-        await Promise.all(p2); b.fin = true;
+        const p1 = []; for (const it of b.items) { if (skipped) return; p1.push(dispatch(a => wireJob(a, it), at(it))); await wait(42); }
+        await Promise.all(p1); if (skipped) return; await wait(240); if (skipped) return;
+        const p2 = []; for (const it of b.items) { if (skipped) return; p2.push(dispatch(a => resolveJob(a, it), at(it))); await wait(64); }
+        await Promise.all(p2); if (skipped) return; b.fin = true;
         if (heroBlocks.every(x => x.fin)) ensurePick();
         if (b.el.hasAttribute('data-finale')) finale();
         if (!autoOn && blocks.every(x => x.fin)) { finished = true; status('Done'); setPlayIcon(); }
@@ -4034,19 +4043,22 @@
 
     /* ---------- colour pick: an agent chooses the brand colour ---------- */
     async function pickColour() {
+      if (skipped) return;
       const anchor = rectOf($('.name')), final = accentName, order = accentNames.filter(n => n !== final).slice(0, 2).concat(final);
       const p = document.createElement('div'); p.className = 'picker';
       p.innerHTML = accentNames.map(n => `<i data-n="${n}" style="background:${ACCENTS[n]}"></i>`).join('');
       p.style.left = anchor.x + anchor.w + 18 + 'px'; p.style.top = anchor.y + 6 + 'px'; stage.appendChild(p);
       if (anchor.x + anchor.w + 18 + 160 > innerWidth) { p.style.left = anchor.x + 'px'; p.style.top = anchor.y + anchor.h + 12 + 'px'; }
-      await wait(60); p.classList.add('show');
+      await wait(60); if (skipped) { p.remove(); return; } p.classList.add('show');
       await dispatch(async a => {
         for (const n of order) {
+          if (skipped) return;
           const sw = $(`[data-n="${n}"]`, p), r = rectOf(sw);
-          await a.moveTo(r.x + r.w / 2, r.y + r.h / 2, { dur: 300 });
+          await a.moveTo(r.x + r.w / 2, r.y + r.h / 2, { dur: 300 }); if (skipped) return;
           $$('i', p).forEach(i => i.classList.toggle('sel', i === sw)); setAccent(ACCENTS[n]); if (n === final) root.classList.add('inked'); sfx.pop(n === final ? .9 : .4);
           await wait(n === final ? 120 : 330);
         }
+        if (skipped) return;
         a.click(); sfx.chord(); await wait(420);
       }, { x: anchor.x + anchor.w, y: anchor.y }, agents[2]);
       p.classList.remove('show'); setTimeout(() => p.remove(), 260);
@@ -4107,7 +4119,7 @@
       if (my === tourGen) { cruising = false; status('Done'); }
     }
     const visible = new Set();
-    const io = new IntersectionObserver(es => { for (const e of es) { const b = blocks.find(x => x.el === e.target); e.isIntersecting ? visible.add(b) : visible.delete(b); if (e.isIntersecting && started && !touring) buildBlock(b); } }, { threshold: .12 });
+    const io = new IntersectionObserver(es => { for (const e of es) { const b = blocks.find(x => x.el === e.target); e.isIntersecting ? visible.add(b) : visible.delete(b); if (e.isIntersecting && started && !touring && !finished && !skipped) buildBlock(b); } }, { threshold: .12 });
     blocks.forEach(b => io.observe(b.el));
     addEventListener('wheel', handsOn, { passive: true }); addEventListener('touchmove', handsOn, { passive: true });
 
@@ -4158,11 +4170,48 @@
     let hideT;
     addEventListener('pointermove', e => {
       swarm.mouse.x = e.clientX; swarm.mouse.y = e.clientY; swarm.mouse.t = performance.now();
-      root.classList.remove('nocursor'); clearTimeout(hideT); if (started) hideT = setTimeout(() => root.classList.add('nocursor'), 1300);   // keeps your own pointer out of the shot
+      root.classList.remove('nocursor'); clearTimeout(hideT); if (started && !skipped && !finished) hideT = setTimeout(() => root.classList.add('nocursor'), 1300);   // keeps your own pointer out of the shot
     });
     addEventListener('resize', () => swarm.size());
-    let finaleRan = false;
-    async function finale() { if (finaleRan) return; finaleRan = true; await wait(350); swarm.play(CFG.finale); }
+    let finaleRan = false, skipped = false, agentsStopped = false;
+    function stopAndHideAgents() {
+      if (agentsStopped) return;
+      agentsStopped = true;
+      idleMode = 'stopped';
+      root.classList.remove('nocursor');
+      clearTimeout(hideT);
+      agents.forEach(a => {
+        a.idle = false;
+        a.vx = a.vy = 0;
+        a.el.style.transition = 'opacity .45s ease';
+        a.el.style.opacity = '0';
+        a.el.style.pointerEvents = 'none';
+      });
+      setTimeout(() => {
+        if (!agentsStopped) return;
+        agents.forEach(a => { a.el.style.display = 'none'; });
+      }, 480);
+    }
+    async function finale() {
+      if (finaleRan) return;
+      finaleRan = true;
+      await wait(350);
+      await swarm.play(CFG.finale);
+      if (skipped) {
+        const deadline = performance.now() + 2500;
+        while (performance.now() < deadline) {
+          const b = $('.contact .btn.pri') || $('.contact h2');
+          if (!b) break;
+          const r = rectOf(b);
+          const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+          const allNear = agents.every(a => Math.hypot(a.x - cx, a.y - cy) < Math.max(r.w, 320));
+          if (allNear) break;
+          await new Promise(res => setTimeout(res, 100));
+        }
+        await new Promise(res => setTimeout(res, 1000));
+        stopAndHideAgents();
+      }
+    }
 
     if (CFG.photo) $('#photo').src = CFG.photo;
 
@@ -4174,9 +4223,13 @@
         vt += dt * speed;
         for (const tm of [...timers]) if (vt >= tm.t) { timers.delete(tm); tm.res(); }
         for (const tw of [...tweens]) { const k = Math.min(1, (vt - tw.t0) / tw.dur); tw.fn(k); if (k >= 1) { tweens.delete(tw); tw.res(); } }
-        for (const a of agents) if (a.idle) a.drift(dt * Math.min(2, speed), now);
+        if (!agentsStopped) {
+          for (const a of agents) if (a.idle) a.drift(dt * Math.min(2, speed), now);
+        }
       }
-      for (const a of agents) a.render();
+      if (!agentsStopped) {
+        for (const a of agents) a.render();
+      }
       swarm.step(paused ? 0 : dt, now);
       if (resumable && !touring && !finished && !paused && autoOn && now > manualUntil) tour();
       requestAnimationFrame(frame);
@@ -4345,6 +4398,8 @@
 
     /* ---------- SKIP ANIMATION FUNCTION ---------- */
     function skipAnimation() {
+      if (skipped) return;
+      skipped = true;
       started = finished = true;
       paused = false;
       touring = false;
@@ -4353,6 +4408,10 @@
         b.promise = Promise.resolve();
         b.fin = true;
       });
+      for (const it of itemOf.values()) {
+        it.finish?.();
+        it.wire = null;
+      }
       for (const tw of [...tweens]) {
         tweens.delete(tw);
         try { tw.fn(1); } catch (e) { }
@@ -4367,6 +4426,7 @@
 
       root.classList.remove('locked');
       root.classList.remove('nocursor');
+      clearTimeout(hideT);
       $('#boot')?.classList.add('off');
       setAccent(ACCENTS[accentName]);
       root.classList.add('inked');
@@ -4381,14 +4441,12 @@
       status('Built');
       setPlayIcon();
 
-      idleMode = 'wander';
-      stage.classList.remove('ring');
+      idleMode = 'ring';
+      stage.classList.add('ring');
       if (agents && agents.length) {
         agents.forEach(a => {
           a.idle = true;
           a.mode('arrow');
-          a.vx = rnd(-80, 80);
-          a.vy = rnd(-80, 80);
         });
       }
 
@@ -4411,7 +4469,7 @@
             finale();
           }
         });
-      }, { threshold: 0.1 });
+      }, { threshold: 0.05 });
       observer.observe(contactEl);
     })();
 
